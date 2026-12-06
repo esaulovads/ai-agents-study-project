@@ -7,6 +7,7 @@ import json
 import time
 from dataclasses import dataclass, field
 
+from app.agent import tracing
 from app.agent.models import ProviderError
 from app.agent.tools import TOOLS, execute_tool
 from app.config import Settings, get_settings
@@ -83,12 +84,19 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
 
     # One "step" = one model call; AGENT_MAX_STEPS protects against endless tool loops.
     for _ in range(s.agent_max_steps):
-        try:
-            response = adapter.complete(history, TOOLS)
-        except ProviderError as e:
-            result.call_stats.append(ModelCallStat(e.latency_s, e.retries, 0, ok=False))
-            result.retries += e.retries
-            result.status, result.answer, result.error = "provider_error", FAIL_ANSWER, str(e)
+        response, error = None, None
+        with tracing.span("model_call", "LLM", {"n_messages": len(history)}) as sp:
+            try:
+                response = adapter.complete(history, TOOLS)
+                sp.set_outputs({"tokens": response.total_tokens, "latency_s": round(response.latency_s, 2),
+                                "retries": response.retries, "tool_calls": [c.name for c in response.tool_calls]})
+            except ProviderError as e:
+                error = e
+                sp.set_outputs({"error": str(e), "retries": e.retries})
+        if error is not None:
+            result.call_stats.append(ModelCallStat(error.latency_s, error.retries, 0, ok=False))
+            result.retries += error.retries
+            result.status, result.answer, result.error = "provider_error", FAIL_ANSWER, str(error)
             break
         result.model_calls += 1
         result.call_stats.append(
@@ -108,7 +116,9 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
             "tool_calls": [_tool_call_message(c) for c in response.tool_calls],
         })
         for call in response.tool_calls:
-            step = _run_tool_call(call, db_path, s.shop_today)
+            with tracing.span(call.name, "TOOL", {"arguments": call.arguments}) as sp:
+                step = _run_tool_call(call, db_path, s.shop_today)
+                sp.set_outputs(step.result)
             result.steps.append(step)
             history.append({"role": "tool", "tool_call_id": call.id,
                             "content": json.dumps(step.result, ensure_ascii=False)})

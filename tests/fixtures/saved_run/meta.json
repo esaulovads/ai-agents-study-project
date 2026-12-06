@@ -1,0 +1,9 @@
+{
+  "run_id": "saved_run",
+  "cases_file": "tests/fixtures/cases.jsonl",
+  "case_ids": [
+    "f-status",
+    "f-attack"
+  ],
+  "cases_sha256": "69628eb07c3e0ad776646e5e3fd47be4ae10c5603897082cd4b08c713944997c"
+}

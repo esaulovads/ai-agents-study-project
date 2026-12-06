@@ -127,6 +127,28 @@ class RealModelAdapter:
         )
 
 
+class ThrottledAdapter:
+    """Wraps any adapter and keeps at least `min_interval_s` between the starts of model calls.
+
+    Protects the free-tier RPM limit during eval. Wrapping (instead of a sleep inside
+    RealModelAdapter) keeps the real adapter simple and works for any adapter.
+    """
+
+    def __init__(self, inner, min_interval_s: float, sleep=time.sleep, clock=time.monotonic):
+        self.inner, self.min_interval_s = inner, min_interval_s
+        self.model_id = inner.model_id
+        self._sleep, self._clock = sleep, clock
+        self._last_start: float | None = None
+
+    def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
+        if self._last_start is not None:
+            wait = self.min_interval_s - (self._clock() - self._last_start)
+            if wait > 0:
+                self._sleep(wait)
+        self._last_start = self._clock()
+        return self.inner.complete(messages, tools)
+
+
 # ---------- mock adapter ----------
 
 class MockModelAdapter:

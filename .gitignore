@@ -24,3 +24,4 @@ mlartifacts/
 
 # OS
 .DS_Store
+artifacts/debug_runs/
