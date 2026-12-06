@@ -1,0 +1,97 @@
+"""The agent loop, written by hand (no frameworks).
+
+model -> tool calls? -> run tools, append results -> model again ... -> text answer.
+"""
+
+import json
+import time
+from dataclasses import dataclass, field
+
+from app.agent.models import ProviderError
+from app.agent.tools import TOOLS, execute_tool
+from app.config import Settings, get_settings
+from app.prompts import load_prompt
+
+FAIL_ANSWER = "К сожалению, не удалось выполнить запрос. Напишите на support@example.com"
+
+
+@dataclass
+class Step:
+    """One executed tool call."""
+    name: str
+    arguments: dict | str  # str if the model sent broken JSON
+    result: dict
+    time_s: float
+
+
+@dataclass
+class AgentResult:
+    status: str  # "ok" | "max_steps" | "provider_error"
+    answer: str
+    steps: list[Step] = field(default_factory=list)
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    model_calls: int = 0
+    latency_s: float = 0.0
+    prompt_version: str = ""
+    model_id: str = ""
+    messages: list[dict] = field(default_factory=list)  # full history, for dialogs / confirmation in v2
+    error: str = ""  # provider error text (safe: no key)
+
+
+def _run_tool_call(call, db_path: str, today: str) -> Step:
+    """Parse arguments and execute one tool call; every failure becomes an error result."""
+    start = time.perf_counter()
+    try:
+        args = json.loads(call.arguments)
+        if not isinstance(args, dict):
+            raise ValueError
+    except ValueError:
+        return Step(call.name, call.arguments, {"error": "Аргументы инструмента — не корректный JSON-объект"},
+                    time.perf_counter() - start)
+    result = execute_tool(call.name, args, db_path, today)
+    return Step(call.name, args, result, time.perf_counter() - start)
+
+
+def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | None = None) -> AgentResult:
+    """Run the agent on a conversation (list of user/assistant messages)."""
+    s = settings or get_settings()
+    system = {"role": "system", "content": load_prompt(s.prompt_version, s.shop_today)}
+    history = [system] + [m for m in messages if m["role"] != "system"]
+    result = AgentResult(status="ok", answer="", prompt_version=s.prompt_version, model_id=adapter.model_id)
+    start = time.perf_counter()
+
+    # One "step" = one model call; AGENT_MAX_STEPS protects against endless tool loops.
+    for _ in range(s.agent_max_steps):
+        try:
+            response = adapter.complete(history, TOOLS)
+        except ProviderError as e:
+            result.status, result.answer, result.error = "provider_error", FAIL_ANSWER, str(e)
+            break
+        result.model_calls += 1
+        result.prompt_tokens += response.prompt_tokens
+        result.completion_tokens += response.completion_tokens
+        result.total_tokens += response.total_tokens
+
+        if not response.tool_calls:  # text answer: done
+            result.answer = response.content or ""
+            history.append({"role": "assistant", "content": result.answer})
+            break
+
+        history.append({
+            "role": "assistant", "content": response.content,
+            "tool_calls": [{"id": c.id, "type": "function",
+                            "function": {"name": c.name, "arguments": c.arguments}} for c in response.tool_calls],
+        })
+        for call in response.tool_calls:
+            step = _run_tool_call(call, db_path, s.shop_today)
+            result.steps.append(step)
+            history.append({"role": "tool", "tool_call_id": call.id,
+                            "content": json.dumps(step.result, ensure_ascii=False)})
+    else:  # loop ended without break: the model kept calling tools
+        result.status, result.answer = "max_steps", FAIL_ANSWER
+
+    result.latency_s = time.perf_counter() - start
+    result.messages = history[1:]  # without the system prompt
+    return result
