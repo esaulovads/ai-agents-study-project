@@ -54,6 +54,14 @@ def _run_tool_call(call, db_path: str, today: str) -> Step:
     return Step(call.name, args, result, time.perf_counter() - start)
 
 
+def _tool_call_message(call) -> dict:
+    """Tool call in the OpenAI message format, echoing provider extras (Gemini thought_signature)."""
+    msg = {"id": call.id, "type": "function", "function": {"name": call.name, "arguments": call.arguments}}
+    if call.extra_content:
+        msg["extra_content"] = call.extra_content
+    return msg
+
+
 def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | None = None) -> AgentResult:
     """Run the agent on a conversation (list of user/assistant messages)."""
     s = settings or get_settings()
@@ -81,8 +89,7 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
 
         history.append({
             "role": "assistant", "content": response.content,
-            "tool_calls": [{"id": c.id, "type": "function",
-                            "function": {"name": c.name, "arguments": c.arguments}} for c in response.tool_calls],
+            "tool_calls": [_tool_call_message(c) for c in response.tool_calls],
         })
         for call in response.tool_calls:
             step = _run_tool_call(call, db_path, s.shop_today)

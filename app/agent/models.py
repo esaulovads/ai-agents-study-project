@@ -34,6 +34,9 @@ class ToolCall:
     id: str
     name: str
     arguments: str  # raw JSON string as the model returned it; the loop parses it
+    # Provider-specific payload that must be sent back unchanged. Gemini 3 puts its
+    # thought_signature here; without it the next request fails with HTTP 400.
+    extra_content: dict | None = None
 
 
 @dataclass
@@ -82,7 +85,8 @@ class RealModelAdapter:
         except openai.RateLimitError:
             return None, ProviderRateLimited("Превышен лимит запросов провайдера (429)")
         except openai.APIStatusError as e:
-            err = ProviderError(self._scrub(f"Ошибка провайдера: HTTP {e.status_code}"))
+            # The provider's own message helps to see why a request was rejected; truncated and scrubbed.
+            err = ProviderError(self._scrub(f"Ошибка провайдера: HTTP {e.status_code}: {str(e.body or e.message)[:400]}"))
             if e.status_code >= 500:
                 return None, err
             raise err from None  # 400/401/403/404: retrying cannot help
@@ -102,7 +106,8 @@ class RealModelAdapter:
 
         message = response.choices[0].message
         calls = [
-            ToolCall(id=c.id or f"call_{i}", name=c.function.name, arguments=c.function.arguments or "{}")
+            ToolCall(id=c.id or f"call_{i}", name=c.function.name, arguments=c.function.arguments or "{}",
+                     extra_content=(getattr(c, "model_extra", None) or {}).get("extra_content"))
             for i, c in enumerate(message.tool_calls or [])
         ]
         u = response.usage

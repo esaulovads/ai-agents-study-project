@@ -66,3 +66,21 @@ def test_timeout_raises_provider_timeout():
     a = adapter([openai.APITimeoutError(request=REQ)] * 4, [])
     with pytest.raises(ProviderTimeout):
         a.complete([], [])
+
+
+def test_tool_call_extra_content_is_captured():
+    """The SDK keeps unknown fields in model_extra; the adapter must keep thought_signature."""
+    extra = {"google": {"thought_signature": "sig"}}
+    fn = type("F", (), {"name": "find_orders", "arguments": "{}"})()
+    tc = type("T", (), {"id": "c1", "function": fn, "model_extra": {"extra_content": extra}})()
+    client = FakeClient([])
+    original = client.create
+
+    def create(**kw):
+        r = original(**kw)
+        r.choices[0].message.tool_calls = [tc]
+        return r
+
+    client.create = create
+    res = RealModelAdapter(SETTINGS, client=client).complete([], [])
+    assert res.tool_calls[0].extra_content == extra
