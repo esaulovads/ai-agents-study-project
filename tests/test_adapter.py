@@ -42,6 +42,7 @@ def test_429_retried_then_rate_limited():
     with pytest.raises(ProviderRateLimited) as e:
         a.complete([], [])
     assert a.client.calls == 4  # 1 call + 3 retries
+    assert e.value.retries == 3
     assert sleeps == [1, 2, 4]  # exponential pause
     assert KEY not in str(e.value)
 
@@ -60,6 +61,7 @@ def test_retry_then_success_reads_usage():
     res = a.complete([], [])
     assert a.client.calls == 3
     assert res.content == "ok" and res.total_tokens == 6
+    assert res.retries == 2 and res.latency_s >= 0
 
 
 def test_timeout_raises_provider_timeout():

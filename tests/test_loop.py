@@ -18,6 +18,7 @@ def test_tool_call_then_answer(db_path):
     assert [s.name for s in res.steps] == ["get_order"]
     assert res.steps[0].result["status"] == "paid"
     assert res.model_calls == 2 and res.total_tokens == 30
+    assert len(res.call_stats) == 2 and res.retries == 0
     # the tool result was passed back to the model as a "tool" message
     assert adapter.calls[1][-1]["role"] == "tool"
 
@@ -32,6 +33,7 @@ def test_max_steps(db_path):
 def test_provider_error(db_path):
     res = run_agent(ASK, MockModelAdapter([ProviderTimeout("таймаут")]), db_path, SETTINGS)
     assert res.status == "provider_error" and res.error == "таймаут"
+    assert len(res.call_stats) == 1 and not res.call_stats[0].ok
 
 
 def test_broken_json_and_unknown_tool_go_back_to_model(db_path):

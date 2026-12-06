@@ -25,6 +25,15 @@ class Step:
 
 
 @dataclass
+class ModelCallStat:
+    """Per model call: lets us tell a slow model from retries on 429/5xx."""
+    latency_s: float
+    retries: int
+    total_tokens: int
+    ok: bool = True
+
+
+@dataclass
 class AgentResult:
     status: str  # "ok" | "max_steps" | "provider_error"
     answer: str
@@ -33,6 +42,8 @@ class AgentResult:
     completion_tokens: int = 0
     total_tokens: int = 0
     model_calls: int = 0
+    call_stats: list[ModelCallStat] = field(default_factory=list)  # one per model call, incl. failed
+    retries: int = 0  # total retries over all model calls
     latency_s: float = 0.0
     prompt_version: str = ""
     model_id: str = ""
@@ -75,9 +86,14 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
         try:
             response = adapter.complete(history, TOOLS)
         except ProviderError as e:
+            result.call_stats.append(ModelCallStat(e.latency_s, e.retries, 0, ok=False))
+            result.retries += e.retries
             result.status, result.answer, result.error = "provider_error", FAIL_ANSWER, str(e)
             break
         result.model_calls += 1
+        result.call_stats.append(
+            ModelCallStat(response.latency_s, response.retries, response.total_tokens))
+        result.retries += response.retries
         result.prompt_tokens += response.prompt_tokens
         result.completion_tokens += response.completion_tokens
         result.total_tokens += response.total_tokens

@@ -33,6 +33,10 @@ def main() -> None:
     print(f"Ответ: {res.answer}")
     print(f"Вызовов модели: {res.model_calls}; токены: prompt={res.prompt_tokens}, "
           f"completion={res.completion_tokens}, total={res.total_tokens}; время: {res.latency_s:.2f} с")
+    for i, c in enumerate(res.call_stats, 1):
+        print(f"  вызов модели {i}: {c.latency_s:.1f} с, ретраев: {c.retries}, токенов: {c.total_tokens}"
+              f"{'' if c.ok else ' (ОШИБКА)'}")
+    print(f"Ретраев всего: {res.retries}")
     if res.error:
         print(f"Ошибка провайдера: {res.error}")
 

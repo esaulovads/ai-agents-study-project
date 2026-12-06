@@ -18,6 +18,10 @@ from app.config import Settings, get_settings
 class ProviderError(Exception):
     """Any provider failure that is not a timeout or rate limit."""
 
+    # Filled in by RealModelAdapter so that failed calls are visible in the stats too.
+    retries: int = 0
+    latency_s: float = 0.0
+
 
 class ProviderTimeout(ProviderError):
     """The provider did not answer in LLM_TIMEOUT_S."""
@@ -46,7 +50,8 @@ class ModelResponse:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
-    latency_s: float = 0.0
+    latency_s: float = 0.0  # whole call including retry pauses
+    retries: int = 0  # how many times the request was repeated (429/5xx/timeout)
 
 
 # ---------- real adapter ----------
@@ -99,6 +104,7 @@ class RealModelAdapter:
             if error is None:
                 break
             if attempt >= self.settings.llm_max_retries:
+                error.retries, error.latency_s = attempt, time.perf_counter() - start
                 raise error
             self._sleep(2 ** attempt)  # 1, 2, 4... seconds
             attempt += 1
@@ -117,6 +123,7 @@ class RealModelAdapter:
             completion_tokens=getattr(u, "completion_tokens", 0) or 0,
             total_tokens=getattr(u, "total_tokens", 0) or 0,
             latency_s=latency,  # includes retry pauses: it is what the user actually waits
+            retries=attempt,
         )
 
 
