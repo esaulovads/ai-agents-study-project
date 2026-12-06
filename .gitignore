@@ -1,0 +1,26 @@
+# Claude Code — инструкции и служебные файлы
+CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.md
+.claude/
+.claude-*
+.mcp.json
+
+# Secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# MLflow (local tracking data)
+mlruns/
+mlartifacts/
+
+# Databases (recreated from shop/shop.sql)
+*.db
+
+# OS
+.DS_Store
