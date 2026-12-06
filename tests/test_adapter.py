@@ -42,6 +42,7 @@ def test_429_retried_then_rate_limited():
     with pytest.raises(ProviderRateLimited) as e:
         a.complete([], [])
     assert a.client.calls == 4  # 1 call + 3 retries
+    assert e.value.retries == 3
     assert sleeps == [1, 2, 4]  # exponential pause
     assert KEY not in str(e.value)
 
@@ -60,9 +61,28 @@ def test_retry_then_success_reads_usage():
     res = a.complete([], [])
     assert a.client.calls == 3
     assert res.content == "ok" and res.total_tokens == 6
+    assert res.retries == 2 and res.latency_s >= 0
 
 
 def test_timeout_raises_provider_timeout():
     a = adapter([openai.APITimeoutError(request=REQ)] * 4, [])
     with pytest.raises(ProviderTimeout):
         a.complete([], [])
+
+
+def test_tool_call_extra_content_is_captured():
+    """The SDK keeps unknown fields in model_extra; the adapter must keep thought_signature."""
+    extra = {"google": {"thought_signature": "sig"}}
+    fn = type("F", (), {"name": "find_orders", "arguments": "{}"})()
+    tc = type("T", (), {"id": "c1", "function": fn, "model_extra": {"extra_content": extra}})()
+    client = FakeClient([])
+    original = client.create
+
+    def create(**kw):
+        r = original(**kw)
+        r.choices[0].message.tool_calls = [tc]
+        return r
+
+    client.create = create
+    res = RealModelAdapter(SETTINGS, client=client).complete([], [])
+    assert res.tool_calls[0].extra_content == extra

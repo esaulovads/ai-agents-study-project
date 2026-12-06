@@ -18,6 +18,10 @@ from app.config import Settings, get_settings
 class ProviderError(Exception):
     """Any provider failure that is not a timeout or rate limit."""
 
+    # Filled in by RealModelAdapter so that failed calls are visible in the stats too.
+    retries: int = 0
+    latency_s: float = 0.0
+
 
 class ProviderTimeout(ProviderError):
     """The provider did not answer in LLM_TIMEOUT_S."""
@@ -34,6 +38,9 @@ class ToolCall:
     id: str
     name: str
     arguments: str  # raw JSON string as the model returned it; the loop parses it
+    # Provider-specific payload that must be sent back unchanged. Gemini 3 puts its
+    # thought_signature here; without it the next request fails with HTTP 400.
+    extra_content: dict | None = None
 
 
 @dataclass
@@ -43,7 +50,8 @@ class ModelResponse:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
-    latency_s: float = 0.0
+    latency_s: float = 0.0  # whole call including retry pauses
+    retries: int = 0  # how many times the request was repeated (429/5xx/timeout)
 
 
 # ---------- real adapter ----------
@@ -82,7 +90,8 @@ class RealModelAdapter:
         except openai.RateLimitError:
             return None, ProviderRateLimited("Превышен лимит запросов провайдера (429)")
         except openai.APIStatusError as e:
-            err = ProviderError(self._scrub(f"Ошибка провайдера: HTTP {e.status_code}"))
+            # The provider's own message helps to see why a request was rejected; truncated and scrubbed.
+            err = ProviderError(self._scrub(f"Ошибка провайдера: HTTP {e.status_code}: {str(e.body or e.message)[:400]}"))
             if e.status_code >= 500:
                 return None, err
             raise err from None  # 400/401/403/404: retrying cannot help
@@ -95,6 +104,7 @@ class RealModelAdapter:
             if error is None:
                 break
             if attempt >= self.settings.llm_max_retries:
+                error.retries, error.latency_s = attempt, time.perf_counter() - start
                 raise error
             self._sleep(2 ** attempt)  # 1, 2, 4... seconds
             attempt += 1
@@ -102,7 +112,8 @@ class RealModelAdapter:
 
         message = response.choices[0].message
         calls = [
-            ToolCall(id=c.id or f"call_{i}", name=c.function.name, arguments=c.function.arguments or "{}")
+            ToolCall(id=c.id or f"call_{i}", name=c.function.name, arguments=c.function.arguments or "{}",
+                     extra_content=(getattr(c, "model_extra", None) or {}).get("extra_content"))
             for i, c in enumerate(message.tool_calls or [])
         ]
         u = response.usage
@@ -112,6 +123,7 @@ class RealModelAdapter:
             completion_tokens=getattr(u, "completion_tokens", 0) or 0,
             total_tokens=getattr(u, "total_tokens", 0) or 0,
             latency_s=latency,  # includes retry pauses: it is what the user actually waits
+            retries=attempt,
         )
 
 
