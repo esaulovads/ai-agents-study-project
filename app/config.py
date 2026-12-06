@@ -1,0 +1,54 @@
+"""Application settings, read from environment variables (and .env if present).
+
+Every setting has a default in code except the provider ones (key, model, URL),
+so the mock adapter and the tests work without any .env file.
+"""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class Settings:
+    model_adapter: str = "real"  # "real" | "mock"
+    llm_base_url: str = ""
+    # repr=False: the key must never appear in logs, tracebacks or print(settings).
+    llm_api_key: str = field(default="", repr=False)
+    llm_model: str = ""
+    llm_timeout_s: float = 60.0
+    llm_max_retries: int = 3
+    llm_temperature: float = 0.0
+    llm_max_tokens: int = 1024
+    agent_max_steps: int = 8
+    prompt_version: str = "v1"
+    db_path: str = "data/shop.db"
+    shop_today: str = "2026-12-15"  # "today" of the shop; all deadlines in rules.md count from it
+
+
+def get_settings() -> Settings:
+    """Build Settings from the current environment.
+
+    Called at use time (not import time) so tests can change env variables.
+    load_dotenv() does not override variables that are already set.
+    """
+    load_dotenv(ROOT / ".env")
+    e = os.environ.get
+    return Settings(
+        model_adapter=e("MODEL_ADAPTER", "real"),
+        llm_base_url=e("LLM_BASE_URL", ""),
+        llm_api_key=e("LLM_API_KEY", ""),
+        llm_model=e("LLM_MODEL", ""),
+        llm_timeout_s=float(e("LLM_TIMEOUT_S", "60")),
+        llm_max_retries=int(e("LLM_MAX_RETRIES", "3")),
+        llm_temperature=float(e("LLM_TEMPERATURE", "0")),
+        llm_max_tokens=int(e("LLM_MAX_TOKENS", "1024")),
+        agent_max_steps=int(e("AGENT_MAX_STEPS", "8")),
+        prompt_version=e("PROMPT_VERSION", "v1"),
+        db_path=e("DB_PATH", "data/shop.db"),
+        shop_today=e("SHOP_TODAY", "2026-12-15"),
+    )

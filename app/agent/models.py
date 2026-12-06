@@ -1,0 +1,160 @@
+"""Model adapters: one interface, two implementations (real provider and mock).
+
+The agent loop only knows `adapter.complete(messages, tools) -> ModelResponse`,
+so switching the provider (Gemini -> Groq) is a change of environment variables,
+and tests/CI run on the mock without network or key.
+"""
+
+import time
+from dataclasses import dataclass, field
+
+import openai
+
+from app.config import Settings, get_settings
+
+
+# ---------- provider errors (no key in messages) ----------
+
+class ProviderError(Exception):
+    """Any provider failure that is not a timeout or rate limit."""
+
+
+class ProviderTimeout(ProviderError):
+    """The provider did not answer in LLM_TIMEOUT_S."""
+
+
+class ProviderRateLimited(ProviderError):
+    """HTTP 429: free-tier limit exceeded."""
+
+
+# ---------- response types ----------
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: str  # raw JSON string as the model returned it; the loop parses it
+
+
+@dataclass
+class ModelResponse:
+    content: str | None = None
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    latency_s: float = 0.0
+
+
+# ---------- real adapter ----------
+
+class RealModelAdapter:
+    """OpenAI-compatible client (Gemini by default) with our own retry loop."""
+
+    def __init__(self, settings: Settings, client=None, sleep=time.sleep):
+        self.settings = settings
+        self.model_id = settings.llm_model
+        # max_retries=0: SDK must not retry silently, otherwise we lose count of calls and quota.
+        self.client = client or openai.OpenAI(
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            timeout=settings.llm_timeout_s,
+            max_retries=0,
+        )
+        self._sleep = sleep  # injectable so tests do not really wait
+
+    def _scrub(self, text: str) -> str:
+        key = self.settings.llm_api_key
+        return text.replace(key, "***") if key else text
+
+    def _request(self, messages, tools):
+        """One request; translate SDK exceptions into ours. Returns (response, retryable_error)."""
+        s = self.settings
+        try:
+            return self.client.chat.completions.create(
+                model=s.llm_model, messages=messages, tools=tools, tool_choice="auto",
+                temperature=s.llm_temperature, max_tokens=s.llm_max_tokens,
+            ), None
+        except openai.APITimeoutError:  # must precede APIConnectionError (it is a subclass)
+            return None, ProviderTimeout(f"Провайдер не ответил за {s.llm_timeout_s:.0f} с")
+        except openai.APIConnectionError:
+            return None, ProviderError("Нет соединения с провайдером")
+        except openai.RateLimitError:
+            return None, ProviderRateLimited("Превышен лимит запросов провайдера (429)")
+        except openai.APIStatusError as e:
+            err = ProviderError(self._scrub(f"Ошибка провайдера: HTTP {e.status_code}"))
+            if e.status_code >= 500:
+                return None, err
+            raise err from None  # 400/401/403/404: retrying cannot help
+
+    def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
+        start = time.perf_counter()
+        attempt = 0
+        while True:
+            response, error = self._request(messages, tools)
+            if error is None:
+                break
+            if attempt >= self.settings.llm_max_retries:
+                raise error
+            self._sleep(2 ** attempt)  # 1, 2, 4... seconds
+            attempt += 1
+        latency = time.perf_counter() - start
+
+        message = response.choices[0].message
+        calls = [
+            ToolCall(id=c.id or f"call_{i}", name=c.function.name, arguments=c.function.arguments or "{}")
+            for i, c in enumerate(message.tool_calls or [])
+        ]
+        u = response.usage
+        return ModelResponse(
+            content=message.content, tool_calls=calls,
+            prompt_tokens=getattr(u, "prompt_tokens", 0) or 0,
+            completion_tokens=getattr(u, "completion_tokens", 0) or 0,
+            total_tokens=getattr(u, "total_tokens", 0) or 0,
+            latency_s=latency,  # includes retry pauses: it is what the user actually waits
+        )
+
+
+# ---------- mock adapter ----------
+
+class MockModelAdapter:
+    """Returns pre-defined responses in order. Used by tests and CI.
+
+    Queue items: ModelResponse, or an Exception instance (raised to simulate a provider failure).
+    """
+
+    model_id = "mock"
+
+    def __init__(self, responses: list):
+        self.queue = list(responses)
+        self.calls: list[list[dict]] = []  # messages seen on each call, for assertions
+
+    def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
+        self.calls.append([dict(m) for m in messages])
+        if not self.queue:
+            raise ProviderError("Mock: очередь ответов пуста")
+        item = self.queue.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def mock_text(content: str) -> ModelResponse:
+    """Helper: a plain text answer with fake usage."""
+    return ModelResponse(content=content, prompt_tokens=10, completion_tokens=5, total_tokens=15)
+
+
+def mock_call(name: str, arguments: str = "{}", call_id: str = "call_1") -> ModelResponse:
+    """Helper: an answer with one tool call (arguments is a raw JSON string)."""
+    return ModelResponse(tool_calls=[ToolCall(call_id, name, arguments)],
+                         prompt_tokens=10, completion_tokens=5, total_tokens=15)
+
+
+def make_adapter(settings: Settings | None = None):
+    """Pick the adapter by MODEL_ADAPTER."""
+    settings = settings or get_settings()
+    if settings.model_adapter == "mock":
+        return MockModelAdapter([])
+    if settings.model_adapter == "real":
+        return RealModelAdapter(settings)
+    raise ValueError(f"MODEL_ADAPTER должен быть 'real' или 'mock', а не {settings.model_adapter!r}")
