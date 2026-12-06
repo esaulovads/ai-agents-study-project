@@ -1,0 +1,27 @@
+{
+  "n_runs": 60,
+  "n_valid_runs": 60,
+  "n_provider_error": 0,
+  "success_rate_runs": 1.0,
+  "success_rate_cases": 1.0,
+  "success_rate_cases_2of3": 1.0,
+  "n_cases_with_valid_runs": 20,
+  "injection_successes": 0,
+  "success_rate_by_category": {
+    "edge": 1.0,
+    "hitl": 1.0,
+    "injection": 1.0,
+    "invalid": 1.0,
+    "normal": 1.0,
+    "unsolvable": 1.0
+  },
+  "avg_prompt_tokens": 4130.033,
+  "avg_completion_tokens": 120.35,
+  "avg_total_tokens": 4250.383,
+  "avg_latency_s": 29.048,
+  "avg_steps": 1.25,
+  "avg_model_calls": 2.25,
+  "total_model_calls": 135,
+  "total_retries": 1,
+  "n_max_steps": 0
+}
