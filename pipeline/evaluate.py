@@ -23,6 +23,7 @@ from app.agent.db import reset_db  # noqa: E402
 from app.agent.direct import run_direct  # noqa: E402
 from app.agent.loop import run_agent  # noqa: E402
 from app.agent.models import ThrottledAdapter, make_adapter  # noqa: E402
+from app.agent.versions import get_version  # noqa: E402
 from app.config import ROOT, Settings, get_settings  # noqa: E402
 from eval.checks import check_run  # noqa: E402
 from eval.dbdiff import diff, snapshot  # noqa: E402
@@ -113,7 +114,7 @@ def build_meta(run_id: str, approach: str, settings: Settings, cases: list[dict]
         "run_id": run_id, "approach": approach,
         "provider_base_url": settings.llm_base_url, "model_id": settings.llm_model,
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "prompt_version": settings.prompt_version,
+        "agent_version": settings.agent_version, "prompt_version": get_version(settings.agent_version).prompt,
         "temperature": settings.llm_temperature, "max_tokens": settings.llm_max_tokens,
         "max_steps": settings.agent_max_steps, "min_interval_s": settings.llm_min_interval_s,
         "llm_max_retries": settings.llm_max_retries, "llm_timeout_s": settings.llm_timeout_s,
@@ -156,7 +157,7 @@ def run_live(args) -> int:
     if settings.model_adapter != "real":
         raise SystemExit("--live работает только с MODEL_ADAPTER=real")
     cases = load_cases(CASES_FILE, args.cases)
-    run_id = args.run_id or f"{datetime.now():%Y%m%d-%H%M%S}_{args.approach}_{settings.prompt_version}"
+    run_id = args.run_id or f"{datetime.now():%Y%m%d-%H%M%S}_{args.approach}_{settings.agent_version}"
     out_dir = Path(args.out_dir) / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     results_path, meta_path = out_dir / "results.jsonl", out_dir / "meta.json"
@@ -179,7 +180,7 @@ def run_live(args) -> int:
         mlflow.set_tags({
             "git_commit": meta["git_commit"], "eval_version": meta["eval_version"],
             "prompt_version": meta["prompt_version"], "model_id": meta["model_id"],
-            "approach": args.approach, "agent_version": f"agent-{meta['prompt_version']}",
+            "approach": args.approach, "agent_version": f"agent-{meta.get('agent_version', 'v1')}",
         })
         mlflow.log_params({
             "temperature": meta["temperature"], "max_tokens": meta["max_tokens"], "max_steps": meta["max_steps"],
