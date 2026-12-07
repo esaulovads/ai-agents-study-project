@@ -5,6 +5,7 @@ so switching the provider (Gemini -> Groq) is a change of environment variables,
 and tests/CI run on the mock without network or key.
 """
 
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -139,13 +140,15 @@ class ThrottledAdapter:
         self.model_id = inner.model_id
         self._sleep, self._clock = sleep, clock
         self._last_start: float | None = None
+        self._lock = threading.Lock()  # the HTTP service calls from several threads: starts must stay spaced
 
     def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
-        if self._last_start is not None:
-            wait = self.min_interval_s - (self._clock() - self._last_start)
-            if wait > 0:
-                self._sleep(wait)
-        self._last_start = self._clock()
+        with self._lock:  # only the START of a call is serialized, the call itself runs outside the lock
+            if self._last_start is not None:
+                wait = self.min_interval_s - (self._clock() - self._last_start)
+                if wait > 0:
+                    self._sleep(wait)
+            self._last_start = self._clock()
         return self.inner.complete(messages, tools)
 
 

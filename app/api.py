@@ -27,7 +27,7 @@ from app import versioning
 from app.agent.db import connect, reset_db
 from app.agent.demo_mock import DemoMockAdapter
 from app.agent.loop import FAIL_ANSWER, run_agent
-from app.agent.models import make_adapter
+from app.agent.models import ThrottledAdapter, make_adapter
 from app.agent.tools_v2 import execute_refund, find_pending
 from app.agent.versions import get_version
 from app.config import Settings, get_settings
@@ -124,7 +124,8 @@ def _build_adapter(settings: Settings):
         return DemoMockAdapter()
     if not (settings.llm_api_key and settings.llm_model and settings.llm_base_url):
         raise RuntimeError("MODEL_ADAPTER=real требует LLM_BASE_URL, LLM_API_KEY и LLM_MODEL в окружении")
-    return make_adapter(settings)
+    # LLM_MIN_INTERVAL_S protects the free-tier RPM: found by the stage-5 traffic run (429 after ~8 dialogs without it)
+    return ThrottledAdapter(make_adapter(settings), settings.llm_min_interval_s)
 
 
 # ---------- application ----------

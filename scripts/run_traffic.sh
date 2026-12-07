@@ -22,14 +22,14 @@ for _ in $(seq 1 40); do curl -sf http://127.0.0.1:8000/health >/dev/null && bre
 curl -s http://127.0.0.1:8000/version; echo
 
 STATS="artifacts/monitoring/docker_stats_${MODE}.txt"
-: > "$STATS"
-( while true; do docker stats --no-stream --format '{{.CPUPerc}} {{.MemUsage}}' shop-agent-api-api-1 >> "$STATS" 2>/dev/null; sleep 2; done ) &
+CID="$(docker compose ps -q api)"
+( while true; do docker stats --no-stream --format '{{.CPUPerc}} {{.MemUsage}}' "$CID" >> "$STATS" 2>/dev/null; sleep 2; done ) 2>/dev/null &
 SAMPLER=$!
 
-python3 scripts/traffic.py "$MODE"
+python3 scripts/traffic.py "$MODE" ${TRAFFIC_START:+--start "$TRAFFIC_START"}   # TRAFFIC_START=8: continue the real part from dialog 8
 CODE=$?
 
-kill "$SAMPLER" 2>/dev/null
+kill "$SAMPLER" 2>/dev/null; wait "$SAMPLER" 2>/dev/null
 docker compose logs --no-log-prefix api | grep '^{"ts"' >> logs/requests.jsonl
 echo "logs/requests.jsonl: $(wc -l < logs/requests.jsonl) строк"
 docker compose down -v >/dev/null 2>&1
