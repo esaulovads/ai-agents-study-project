@@ -4,6 +4,7 @@
 #   2. /health, /version, /ask (200 + fields), /ask with empty input (422)
 #   3. sandbox checks inside the container -> artifacts/sandbox_check.txt
 #   4. a second container with --network none: the service still answers
+# Optional env: SMOKE_EXPECT_AGENT, SMOKE_EXPECT_REGISTRY (used by scripts/rollback.sh), SANDBOX_REPORT.
 # Exit code 0 = all good, 1 = something failed. Usage: scripts/smoke_test.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -31,6 +32,16 @@ VERSION="$(curl -s "$BASE/version")"
 echo "version: $VERSION"
 echo "$VERSION" | python3 -c 'import sys,json; v=json.load(sys.stdin); assert v["service_version"] and v["agent_version"] and v["adapter"]=="mock"' \
   && ok "/version has service_version, agent_version, adapter=mock" || fail "/version"
+# Optional: rollback.sh asks which agent version and Registry version this container must be running.
+if [ -n "${SMOKE_EXPECT_AGENT:-}" ]; then
+  echo "$VERSION" | SMOKE_EXPECT_AGENT="$SMOKE_EXPECT_AGENT" SMOKE_EXPECT_REGISTRY="${SMOKE_EXPECT_REGISTRY:-}" python3 -c '
+import sys, json, os
+v = json.load(sys.stdin)
+assert v["agent_version"] == os.environ["SMOKE_EXPECT_AGENT"], v
+exp = os.environ["SMOKE_EXPECT_REGISTRY"]
+assert not exp or (v["source"] == "registry" and str(v["registry_version"]) == exp), v' \
+    && ok "/version: agent ${SMOKE_EXPECT_AGENT}, registry version ${SMOKE_EXPECT_REGISTRY:-any}" || fail "/version is not the expected version"
+fi
 RESP="$(curl -s -D /tmp/smoke_headers -X POST "$BASE/ask" -H 'Content-Type: application/json' \
   -d '{"message": "Статус заказа A-128, email pavel.sokolov@example.com"}')"
 echo "$RESP" | python3 -c 'import sys,json; r=json.load(sys.stdin); assert r["request_id"] and r["session_id"] and r["version"]["agent_version"] and r["status"]=="ok" and r["answer"] and r["tokens"]["total"]>0' \
