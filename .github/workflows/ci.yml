@@ -36,8 +36,9 @@ jobs:
             python -m pipeline.evaluate --from-saved "$1" --write-to "artifacts/pipeline_runs/ci_$1" >/dev/null || return 98
             python -m pipeline.validate "$1" "artifacts/pipeline_runs/ci_$1"
           }
-          gate 20261206-215345_loop_v2; good=$?
-          gate 20261206-203254_loop_v1; bad=$?
+          # GitHub runs `bash -e`: a non-zero exit of gate() must be captured with `||`, not abort the step.
+          good=0; gate 20261206-215345_loop_v2 || good=$?
+          bad=0;  gate 20261206-203254_loop_v1 || bad=$?
           echo "loop_v2 (candidate): exit $good, expected 0"
           echo "loop_v1 (baseline):  exit $bad, expected 1"
           [ "$good" -eq 0 ] && [ "$bad" -eq 1 ]
