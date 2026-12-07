@@ -40,5 +40,6 @@ main() {
   echo; echo "== state after"; "$PY" scripts/registry_state.py
   echo; echo "ROLLBACK DEMO PASSED"
 }
-main 2>&1 | tee "$OUT"
+# MLflow prints a colored UserWarning with an absolute path: drop it so the saved output has no local paths
+main 2>&1 | grep -v -e "UserWarning" -e "color_warning(" | tee "$OUT"
 exit "${PIPESTATUS[0]}"
