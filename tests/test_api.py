@@ -235,3 +235,10 @@ def test_logs_contain_no_texts_emails_orders_or_key(make_client, tmp_path):
     assert len(lines) == 2 and {"request_id", "endpoint", "http_status", "tokens", "latency_ms"} <= set(lines[0])
     for forbidden in (PAVEL, "A-128", "Верните деньги", "Подтвердите", SECRET):
         assert forbidden not in text
+
+
+@pytest.mark.parametrize("marker,code", [("[mock:timeout]", "provider_timeout"), ("[mock:rate_limit]", "provider_rate_limited"),
+                                         ("[mock:error]", "provider_error")])
+def test_demo_mock_failure_markers_give_503(make_client, marker, code):
+    r = make_client(DemoMockAdapter()).post("/ask", json={"message": f"привет {marker}"})
+    assert r.status_code == 503 and r.json()["error"]["code"] == code
