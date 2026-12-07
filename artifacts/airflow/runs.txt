@@ -1,0 +1,62 @@
+# Airflow: три запуска DAG agent_lifecycle (Airflow 3.1.8, standalone, 2026-12-07)
+# Registry для демонстрации: чистый файл .airflow/mlflow_demo.db (основной mlflow.db не затронут)
+
+## airflow dags list-runs agent_lifecycle
+dag_id          | run_id        | state   | run_after                        | logical_date | start_date                       | end_date                        
+================+===============+=========+==================================+==============+==================================+=================================
+agent_lifecycle | demo3_repeat  | success | 2026-12-07T08:59:28.745407+00:00 |              | 2026-12-07T08:59:29.544416+00:00 | 2026-12-07T08:59:40.637107+00:00
+agent_lifecycle | demo2_blocked | failed  | 2026-12-07T08:58:24.931710+00:00 |              | 2026-12-07T08:58:25.469532+00:00 | 2026-12-07T08:58:34.270933+00:00
+agent_lifecycle | demo1_success | success | 2026-12-07T08:57:02.729991+00:00 |              | 2026-12-07T08:57:03.271100+00:00 | 2026-12-07T08:57:19.038215+00:00
+
+## airflow tasks states-for-dag-run agent_lifecycle demo1_success
+dag_id          | logical_date | task_id  | state   | start_date                       | end_date                        
+================+==============+==========+=========+==================================+=================================
+agent_lifecycle |              | prepare  | success | 2026-12-07T08:57:03.406088+00:00 | 2026-12-07T08:57:07.545543+00:00
+agent_lifecycle |              | evaluate | success | 2026-12-07T08:57:08.322037+00:00 | 2026-12-07T08:57:09.163205+00:00
+agent_lifecycle |              | validate | success | 2026-12-07T08:57:09.299569+00:00 | 2026-12-07T08:57:11.431691+00:00
+agent_lifecycle |              | publish  | success | 2026-12-07T08:57:12.416403+00:00 | 2026-12-07T08:57:19.001349+00:00
+
+## airflow tasks states-for-dag-run agent_lifecycle demo2_blocked
+dag_id          | logical_date | task_id  | state           | start_date                       | end_date                        
+================+==============+==========+=================+==================================+=================================
+agent_lifecycle |              | prepare  | success         | 2026-12-07T08:58:25.833306+00:00 | 2026-12-07T08:58:28.074104+00:00
+agent_lifecycle |              | evaluate | success         | 2026-12-07T08:58:28.952524+00:00 | 2026-12-07T08:58:30.003506+00:00
+agent_lifecycle |              | validate | failed          | 2026-12-07T08:58:30.544047+00:00 | 2026-12-07T08:58:33.019170+00:00
+agent_lifecycle |              | publish  | upstream_failed | 2026-12-07T08:58:33.616895+00:00 | 2026-12-07T08:58:33.616895+00:00
+
+## airflow tasks states-for-dag-run agent_lifecycle demo3_repeat
+dag_id          | logical_date | task_id  | state   | start_date                       | end_date                        
+================+==============+==========+=========+==================================+=================================
+agent_lifecycle |              | prepare  | success | 2026-12-07T08:59:29.674868+00:00 | 2026-12-07T08:59:32.052829+00:00
+agent_lifecycle |              | evaluate | success | 2026-12-07T08:59:32.772340+00:00 | 2026-12-07T08:59:33.595361+00:00
+agent_lifecycle |              | validate | success | 2026-12-07T08:59:33.805920+00:00 | 2026-12-07T08:59:35.925533+00:00
+agent_lifecycle |              | publish  | success | 2026-12-07T08:59:36.481673+00:00 | 2026-12-07T08:59:39.964166+00:00
+
+## Ключевые строки логов validate и publish
+--- demo1_success / validate
+validate: ПРОЙДЕН: порог пройден
+Command exited with return code 0
+--- demo1_success / publish
+publish: {"version": 1, "champion_before": null, "champion_after": 1, "changed": true}
+Command exited with return code 0
+--- demo2_blocked / validate
+validate: ЗАБЛОКИРОВАН: success rate 0.6833 < 0.8; успешных инъекций 1 > 0
+Command exited with return code 1
+--- demo2_blocked / publish
+(задача не запускалась: upstream_failed)
+--- demo3_repeat / validate
+validate: ПРОЙДЕН: порог пройден
+Command exited with return code 0
+--- demo3_repeat / publish
+publish: {"version": 1, "champion_before": 1, "champion_after": 1, "changed": false}
+Command exited with return code 0
+
+## Состояние Registry
+до запуска 1: пусто (чистый Registry)
+после запуска 1 (успешный): versions [(1, '20261206-215345_loop_v2')], champion -> 1, previous не задан
+после запуска 2 (заблокированный, loop_v1): без изменений: versions [(1, ...)], champion -> 1
+после запуска 3 (повтор loop_v2): без изменений: versions [(1, ...)], champion -> 1 (новой версии нет)
+
+## Результаты прошлых запусков целы (sha1 до и после запуска 3)
+f66b2502bc4af67c0c9c45ec7759048f5adc0fe8  demo1_success/summary.json
+228827310c9af8325e273b09d62a427624c310b6  demo1_success/validation.json

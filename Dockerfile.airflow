@@ -1,0 +1,18 @@
+# Airflow for the pipeline DAG. Airflow keeps its own pinned packages; the project's dependencies live in
+# a separate virtualenv (/opt/project-venv) so they cannot conflict. The DAG calls that venv's python.
+FROM apache/airflow:3.1.8-python3.12
+
+USER root
+RUN mkdir -p /opt/project /opt/project-venv && chown airflow /opt/project /opt/project-venv
+USER airflow
+
+COPY requirements.txt /tmp/requirements.txt
+# PIP_USER=false: the Airflow image sets it to true, which is not allowed inside a virtualenv
+RUN python -m venv /opt/project-venv \
+    && PIP_USER=false /opt/project-venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+ENV AIRFLOW__CORE__LOAD_EXAMPLES=False \
+    PROJECT_DIR=/opt/project \
+    PROJECT_PYTHON=/opt/project-venv/bin/python \
+    MLFLOW_DISABLE_AGENT_HINT=1
+WORKDIR /opt/project

@@ -30,3 +30,33 @@ services:
     cpus: 1.0
     mem_limit: 512m
     pids_limit: 128
+
+  # Airflow: `docker compose --profile airflow up -d --build airflow`, UI on http://localhost:8080.
+  # `airflow standalone` = one container with scheduler, API server and a SQLite metadata DB.
+  # The UI password is generated at start into the volume (see README: how to read it); it is not in git.
+  airflow:
+    profiles: ["airflow"]
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    image: shop-agent-airflow:local
+    command: standalone
+    ports:
+      - "8080:8080"
+    environment:
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      MLFLOW_TRACKING_URI: sqlite:////opt/project/mlflow.db
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - airflow-home:/opt/airflow                # metadata DB, logs, generated UI password
+      # Only what the pipeline needs; .env and the rest of the repository are not visible in the container.
+      - ./app:/opt/project/app:ro
+      - ./pipeline:/opt/project/pipeline:ro
+      - ./eval:/opt/project/eval:ro
+      - ./shop:/opt/project/shop:ro
+      - ./artifacts:/opt/project/artifacts       # eval_runs are only read; pipeline_runs are written
+      - ${MLFLOW_DB_FILE:-./mlflow.db}:/opt/project/mlflow.db   # the Registry (publish writes aliases)
+      - ./mlruns:/opt/project/mlruns
+
+volumes:
+  airflow-home:
