@@ -15,6 +15,10 @@ services:
       MODEL_ADAPTER: ${MODEL_ADAPTER:-mock}
       AGENT_VERSION: ${AGENT_VERSION:-v2}      # fallback only: the Registry alias `champion` wins
       MLFLOW_TRACKING_URI: sqlite:////registry/mlflow.db
+      # Paths of the container are fixed here: `env_file` (a copy of .env.example has DB_PATH=data/shop.db, a path
+      # on the read-only root) would otherwise override the ENV of the image and the service would not start.
+      DB_PATH: /data/shop.db
+      LOG_FILE: /data/logs/requests.jsonl
     volumes:
       # Read-only: the service only reads the `champion` alias. The file must exist (`touch mlflow.db`),
       # otherwise Docker creates a directory in its place; an empty file means "no Registry" -> env fallback.
