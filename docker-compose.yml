@@ -49,6 +49,9 @@ services:
       - "8080:8080"
     environment:
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      # The DAG has no schedule (manual only), so there is nothing to protect by pausing it: without this a new DAG
+      # is created paused and a triggered run just stays `queued`.
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
       MLFLOW_TRACKING_URI: sqlite:////opt/project/mlflow.db
     volumes:
       - ./dags:/opt/airflow/dags:ro

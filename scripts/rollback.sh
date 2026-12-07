@@ -14,7 +14,7 @@ COMMIT="$(git rev-parse --short HEAD)"
 
 main() {
   echo "# Rollback demo: $(date -u +%Y-%m-%dT%H:%M:%SZ), commit $COMMIT, image shop-agent-api:$COMMIT"
-  [ -s mlflow.db ] || { echo "FAIL: mlflow.db is empty: run scripts/run_pipeline.sh for v1 and v2 first"; return 1; }
+  [ -s mlflow.db ] || { echo "FAIL: mlflow.db is empty: run scripts/register_models.py first (see README, section Pipeline)"; return 1; }
   echo; echo "== 0. state before"; "$PY" scripts/registry_state.py
   ORIGINAL="$("$PY" scripts/registry_state.py | sed -n 's/^champion -> //p')"
   PREVIOUS="$("$PY" scripts/registry_state.py | sed -n 's/^previous -> //p')"

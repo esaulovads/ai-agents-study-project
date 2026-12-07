@@ -62,7 +62,7 @@ flowchart LR
 ## 4. Установка с чистого клона
 
 ```bash
-git clone https://github.com/esaulovads/ai-agents-study-project.git
+git clone https://github.com/esaulovads/ai-agents-study-project.git     # репозиторий закрытый: нужен доступ (см. паспорт)
 cd ai-agents-study-project
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
@@ -120,12 +120,13 @@ scripts/run_pipeline.sh 20261206-215345_loop_v2   # v2: проходит, вер
 Каждый шаг — CLI с кодом возврата (`python -m pipeline.prepare|evaluate|validate|publish`). `evaluate --from-saved` пишет в `artifacts/pipeline_runs/<id>/`
 и не трогает `artifacts/eval_runs/`. `publish` заново проверяет `validation.json` и идемпотентен: повтор не создаёт новую версию.
 
-Registry для отката (`previous` = v1, `champion` = v2) на чистом клоне собирается одной командой — она регистрирует обе версии
-(v1 регистрируется как baseline, хотя gate его не пропускает: это точка отката, а не выпуск):
+Registry для отката (`previous` = агент v1, `champion` = агент v2) на чистом клоне собирается одной командой — она регистрирует обе версии
+(v1 регистрируется как baseline, хотя gate его не пропускает: это точка отката, а не выпуск). Выполняйте её на пустом Registry
+(`rm -f mlflow.db`, если до этого запускали `run_pipeline.sh`: номера версий зависят от порядка регистрации, важны алиасы, а не номера):
 
 ```bash
 .venv/bin/python scripts/register_models.py --baseline 20261206-203254_loop_v1 --candidate 20261206-215345_loop_v2
-.venv/bin/python scripts/registry_state.py        # versions, champion -> 2, previous -> 1
+.venv/bin/python scripts/registry_state.py        # versions: (1, ..._loop_v1), (2, ..._loop_v2); champion -> 2, previous -> 1
 ```
 
 ### Airflow
@@ -137,7 +138,7 @@ docker compose --profile airflow exec airflow cat /opt/airflow/simple_auth_manag
 docker compose --profile airflow exec airflow airflow dags trigger agent_lifecycle --conf '{"eval_run_id": "20261206-203254_loop_v1"}'
 ```
 
-Один DAG `agent_lifecycle` (без расписания, параметры `eval_run_id`, `live=false`). Подтверждения (успешный, заблокированный и повторный запуски) —
+Один DAG `agent_lifecycle` (без расписания, при создании не на паузе: `AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False` в compose, параметры `eval_run_id`, `live=false`). Подтверждения (успешный, заблокированный и повторный запуски) —
 `artifacts/airflow/runs.txt` и скриншоты Graph `artifacts/airflow/*.jpg`. Чтобы не трогать свой `mlflow.db`: `MLFLOW_DB_FILE=./.airflow/mlflow_demo.db` (файл должен существовать).
 
 ### Сервис (FastAPI)
@@ -186,7 +187,8 @@ scripts/smoke_test.sh                # сборка, /health, /version, /ask, 42
 ### Выпуск и откат
 
 ```bash
-scripts/rollback.sh        # champion v2 -> откат на previous (v1) -> возврат на v2; перезапуск и smoke-test после каждого шага
+# нужен Registry с champion и previous (см. «Pipeline» выше: scripts/register_models.py) и запущенный Docker
+scripts/rollback.sh        # champion v2 -> откат на previous (v1) -> возврат на v2; перезапуск и smoke-test после каждого шага (≈ 3 мин)
 ```
 
 Вывод — `artifacts/rollback/rollback_demo.txt`. Алиас двигается через MLflow API (`scripts/registry_alias.py`), не правкой БД. Компромисс: на v1 нет
