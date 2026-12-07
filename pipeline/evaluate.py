@@ -228,7 +228,7 @@ def run_from_saved(args) -> int:
     cases = load_cases(cases_path, meta["case_ids"])
     metrics, failed = evaluate_records(cases, read_results(run_dir / "results.jsonl"))
     print(render_summary_md(f"{args.from_saved} (пересчёт из сохранённых результатов)", metrics, failed))
-    if args.write_to:  # pipeline mode: recomputed metrics go to their own folder, eval_runs/ stays untouched
+    if getattr(args, "write_to", None):  # pipeline mode: recomputed metrics go to their own folder, eval_runs/ stays untouched
         out = Path(args.write_to)
         out.mkdir(parents=True, exist_ok=True)
         (out / "summary.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -50,6 +50,7 @@ class AgentResult:
     model_id: str = ""
     messages: list[dict] = field(default_factory=list)  # full history, for dialogs / confirmation in v2
     error: str = ""  # provider error text (safe: no key)
+    error_type: str = ""  # class name of the provider error (ProviderTimeout...): the API maps it to a status code
 
 
 def _run_tool_call(call, version: AgentVersion, db_path: str, today: str, history: list[dict]) -> Step:
@@ -98,6 +99,7 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
             result.call_stats.append(ModelCallStat(error.latency_s, error.retries, 0, ok=False))
             result.retries += error.retries
             result.status, result.answer, result.error = "provider_error", FAIL_ANSWER, str(error)
+            result.error_type = type(error).__name__
             break
         result.model_calls += 1
         result.call_stats.append(

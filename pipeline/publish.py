@@ -18,7 +18,7 @@ import mlflow
 from mlflow.exceptions import MlflowException
 
 from app.config import get_settings
-from pipeline.registry import MODEL_NAME, register_version, set_aliases
+from pipeline.registry import MODEL_NAME, RUNS_DIR, register_version, set_aliases
 
 
 def current_champion(client: mlflow.MlflowClient) -> int | None:
@@ -28,7 +28,7 @@ def current_champion(client: mlflow.MlflowClient) -> int | None:
         return None
 
 
-def publish(client: mlflow.MlflowClient, eval_run_id: str, pipeline_dir: Path) -> dict:
+def publish(client: mlflow.MlflowClient, eval_run_id: str, pipeline_dir: Path, runs_dir: Path = RUNS_DIR) -> dict:
     """Returns {"version", "aliases_before", "aliases_after", "changed"}; raises PermissionError if the gate failed."""
     verdict_path = pipeline_dir / "validation.json"
     verdict = json.loads(verdict_path.read_text(encoding="utf-8")) if verdict_path.exists() else {}
@@ -36,7 +36,7 @@ def publish(client: mlflow.MlflowClient, eval_run_id: str, pipeline_dir: Path) -
         raise PermissionError("publish отклонён: quality gate не пройден или validate не запускался")
 
     before = current_champion(client)
-    version = register_version(client, eval_run_id)
+    version = register_version(client, eval_run_id, runs_dir)
     if before == version:  # a repeat: aliases already point to this version
         return {"version": version, "champion_before": before, "champion_after": version, "changed": False}
     aliases = {"champion": version}
