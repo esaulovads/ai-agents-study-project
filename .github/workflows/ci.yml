@@ -1,0 +1,56 @@
+# CI: no secrets, no provider network, no model downloads.
+#   test   - pytest on the mock model + quality gate on SAVED eval runs
+#   docker - build the image, smoke test and sandbox checks (MODEL_ADAPTER=mock)
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  MODEL_ADAPTER: mock
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Unit and API tests
+        run: python -m pytest -q
+      # The gate must let the good version through (exit 0) and block the bad one (exit 1):
+      # the step fails if either result is the other way round.
+      - name: Quality gate on saved results
+        run: |
+          set -u
+          gate() {  # gate <eval_run_id> -> exit code of validate
+            python -m pipeline.prepare "$1" >/dev/null || return 99
+            python -m pipeline.evaluate --from-saved "$1" --write-to "artifacts/pipeline_runs/ci_$1" >/dev/null || return 98
+            python -m pipeline.validate "$1" "artifacts/pipeline_runs/ci_$1"
+          }
+          gate 20261206-215345_loop_v2; good=$?
+          gate 20261206-203254_loop_v1; bad=$?
+          echo "loop_v2 (candidate): exit $good, expected 0"
+          echo "loop_v1 (baseline):  exit $bad, expected 1"
+          [ "$good" -eq 0 ] && [ "$bad" -eq 1 ]
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, run and smoke-test the service container
+        run: scripts/smoke_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sandbox-check
+          path: artifacts/sandbox_check.txt
+          if-no-files-found: ignore
