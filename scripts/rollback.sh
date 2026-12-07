@@ -8,6 +8,7 @@ OUT=artifacts/rollback/rollback_demo.txt
 mkdir -p artifacts/rollback
 PY="${PYTHON:-.venv/bin/python}"
 export MLFLOW_TRACKING_URI="sqlite:///$PWD/mlflow.db"
+export MLFLOW_DISABLE_AGENT_HINT=1 PYTHONWARNINGS=ignore   # keep the saved demo output free of library noise
 export SANDBOX_REPORT=/tmp/rollback_sandbox_check.txt        # do not overwrite artifacts/sandbox_check.txt
 COMMIT="$(git rev-parse --short HEAD)"
 
