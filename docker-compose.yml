@@ -1,0 +1,32 @@
+# Service (default) and Airflow (profile "airflow"). Secrets come from .env, never from the image.
+services:
+  api:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    image: shop-agent-api:local
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - .env                # LLM_* for MODEL_ADAPTER=real. Must exist (empty is fine for mock): `touch .env`
+    environment:
+      # Shell env > .env > default. `mock` by default: the service starts without a key or network.
+      MODEL_ADAPTER: ${MODEL_ADAPTER:-mock}
+      AGENT_VERSION: ${AGENT_VERSION:-v2}      # fallback only: the Registry alias `champion` wins
+      MLFLOW_TRACKING_URI: sqlite:////registry/mlflow.db
+    volumes:
+      # Read-only: the service only reads the `champion` alias. The file must exist (`touch mlflow.db`),
+      # otherwise Docker creates a directory in its place; an empty file means "no Registry" -> env fallback.
+      - ./mlflow.db:/registry/mlflow.db:ro
+    # --- sandbox ---
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data:uid=10001,mode=0700            # the service's own copy of the DB and logs; gone on restart
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 128
