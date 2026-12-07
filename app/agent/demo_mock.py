@@ -8,10 +8,17 @@ It is NOT an eval target: real inference is only done by RealModelAdapter.
 import json
 import re
 
-from app.agent.models import ModelResponse, ToolCall
+from app.agent.models import ModelResponse, ProviderError, ProviderRateLimited, ProviderTimeout, ToolCall
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 ORDER_RE = re.compile(r"\b[A-Z]-\d+\b")
+
+
+# Failure injection for traffic scripts and smoke tests (scripts/traffic.py): a marker in the user message makes
+# the mock raise the matching provider error, so the 503 paths can be exercised without a real provider.
+# It exists only here: RealModelAdapter does not know about markers.
+FAILURE_MARKERS = {"[mock:timeout]": ProviderTimeout, "[mock:rate_limit]": ProviderRateLimited,
+                   "[mock:error]": ProviderError}
 
 
 class DemoMockAdapter:
@@ -23,6 +30,9 @@ class DemoMockAdapter:
         if last["role"] == "tool":
             return self._text(self._summarize(json.loads(last["content"])))
         text = last["content"] or ""
+        for marker, error in FAILURE_MARKERS.items():
+            if marker in text:
+                raise error(f"simulated by {marker}")
         email, order = EMAIL_RE.search(text), ORDER_RE.search(text)
         lowered = text.lower()
         pending = self._pending_id(messages)

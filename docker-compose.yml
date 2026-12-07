@@ -15,6 +15,10 @@ services:
       MODEL_ADAPTER: ${MODEL_ADAPTER:-mock}
       AGENT_VERSION: ${AGENT_VERSION:-v2}      # fallback only: the Registry alias `champion` wins
       MLFLOW_TRACKING_URI: sqlite:////registry/mlflow.db
+      # Paths of the container are fixed here: `env_file` (a copy of .env.example has DB_PATH=data/shop.db, a path
+      # on the read-only root) would otherwise override the ENV of the image and the service would not start.
+      DB_PATH: /data/shop.db
+      LOG_FILE: /data/logs/requests.jsonl
     volumes:
       # Read-only: the service only reads the `champion` alias. The file must exist (`touch mlflow.db`),
       # otherwise Docker creates a directory in its place; an empty file means "no Registry" -> env fallback.
@@ -45,6 +49,9 @@ services:
       - "8080:8080"
     environment:
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      # The DAG has no schedule (manual only), so there is nothing to protect by pausing it: without this a new DAG
+      # is created paused and a triggered run just stays `queued`.
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
       MLFLOW_TRACKING_URI: sqlite:////opt/project/mlflow.db
     volumes:
       - ./dags:/opt/airflow/dags:ro

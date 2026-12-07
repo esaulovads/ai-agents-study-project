@@ -30,3 +30,6 @@ artifacts/debug_runs/
 logs/
 artifacts/pipeline_runs/
 .airflow/
+
+# Local exam notes (stage 5): not committed
+exam/

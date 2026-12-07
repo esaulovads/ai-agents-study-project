@@ -86,3 +86,21 @@ def test_tool_call_extra_content_is_captured():
     client.create = create
     res = RealModelAdapter(SETTINGS, client=client).complete([], [])
     assert res.tool_calls[0].extra_content == extra
+
+
+def test_throttled_adapter_spaces_calls_even_from_threads():
+    import threading
+
+    from app.agent.models import MockModelAdapter, ThrottledAdapter, mock_text
+    now, slept = [0.0], []
+    inner = MockModelAdapter([mock_text("a")] * 4)
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+
+    adapter = ThrottledAdapter(inner, 10, sleep=sleep, clock=lambda: now[0])
+    threads = [threading.Thread(target=adapter.complete, args=([], [])) for _ in range(4)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert len(inner.calls) == 4 and slept == [10, 10, 10]  # first call free, the next three wait 10 s each
