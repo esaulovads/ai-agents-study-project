@@ -1,0 +1,16 @@
+# Sandbox check: 2026-12-07T08:45:11Z, commit 19796bf
+# Container: docker compose service 'api' (read_only, cap_drop ALL, no-new-privileges, tmpfs /tmp and /data)
+PASS: user is not root (uid 10001)
+PASS: cannot write to /
+PASS: cannot write to the application directory /app
+PASS: cannot write to /app/app (code is not modifiable)
+PASS: can write to the tmpfs /tmp
+PASS: can write to the tmpfs /data (the service's own DB)
+PASS: all capabilities dropped (CapEff is zero)
+PASS: no_new_privs is set
+PASS: no .env in the image
+PASS: no Google-style API key in application files
+PASS: host files are not visible (/Users, /home/*)
+PASS: no docker socket
+PASS: mlflow.db is mounted read-only
+ALL CHECKS PASSED

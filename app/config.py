@@ -31,6 +31,13 @@ class Settings:
     db_path: str = "data/shop.db"
     shop_today: str = "2026-12-15"  # "today" of the shop; all deadlines in rules.md count from it
     mlflow_tracking_uri: str = f"sqlite:///{ROOT / 'mlflow.db'}"  # SQLite: the Model Registry needs a DB backend
+    # --- service (app/api.py) ---
+    max_input_chars: int = 2000          # longer messages are rejected with 422 before any model call
+    session_ttl_s: int = 1800            # an idle session is forgotten after 30 minutes
+    max_sessions: int = 200              # the oldest session is dropped when the store is full
+    max_history_messages: int = 60       # a longer dialog is refused (protects tokens and memory)
+    log_file: str = "logs/requests.jsonl"
+    service_commit: str = "unknown"      # git commit baked into the image (build-arg GIT_COMMIT)
 
 
 def get_settings() -> Settings:
@@ -56,4 +63,10 @@ def get_settings() -> Settings:
         db_path=e("DB_PATH", "data/shop.db"),
         shop_today=e("SHOP_TODAY", "2026-12-15"),
         mlflow_tracking_uri=e("MLFLOW_TRACKING_URI", f"sqlite:///{ROOT / 'mlflow.db'}"),
+        max_input_chars=int(e("MAX_INPUT_CHARS", "2000")),
+        session_ttl_s=int(e("SESSION_TTL_S", "1800")),
+        max_sessions=int(e("MAX_SESSIONS", "200")),
+        max_history_messages=int(e("MAX_HISTORY_MESSAGES", "60")),
+        log_file=e("LOG_FILE", "logs/requests.jsonl"),
+        service_commit=e("GIT_COMMIT", "unknown"),
     )

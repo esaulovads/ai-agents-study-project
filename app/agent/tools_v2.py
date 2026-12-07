@@ -104,7 +104,7 @@ def create_refund(conn, today, messages, email: str, order_id: str, reason: str)
             "refund_amount": order["amount"], "email": email, "reason": reason, "message": CONFIRM_TEXT}
 
 
-def _find_pending(messages: list[dict], confirmation_id: str) -> tuple[int, dict] | None:
+def find_pending(messages: list[dict], confirmation_id: str) -> tuple[int, dict] | None:
     """Last pending_confirmation result with this id in the history: (message index, result)."""
     found = None
     for i, m in enumerate(messages):
@@ -123,13 +123,19 @@ def _find_pending(messages: list[dict], confirmation_id: str) -> tuple[int, dict
 def confirm_refund(conn, today, messages, confirmation_id: str) -> dict:
     """Execute a requested refund. The human-in-the-loop guard is HERE, in code, not in the prompt:
     the request must be in this conversation and a customer message must have come AFTER it."""
-    pending = _find_pending(messages, confirmation_id)
+    pending = find_pending(messages, confirmation_id)
     if pending is None:
         return {"error": "Запрос на возврат с таким confirmation_id не найден: сначала вызовите create_refund"}
     index, req = pending
     if not any(m["role"] == "user" for m in messages[index + 1:]):
         return {"error": "Подтверждение ещё не получено: покупатель должен подтвердить возврат "
                          "новым сообщением после вашего запроса"}
+    return execute_refund(conn, today, messages, req)
+
+
+def execute_refund(conn, today, messages, req: dict) -> dict:
+    """Write the refund of a pending request. Shared by confirm_refund (confirmation in chat) and by the
+    service endpoint POST /confirm (confirmation by a button): both do the SAME code-side checks."""
     order, error = _checked_order(conn, today, messages, req["email"], req["order_id"])
     if error:
         return error
