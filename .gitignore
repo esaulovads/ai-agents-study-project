@@ -25,3 +25,8 @@ mlartifacts/
 # OS
 .DS_Store
 artifacts/debug_runs/
+
+# Service logs, pipeline scratch, Airflow local state (stage 4)
+logs/
+artifacts/pipeline_runs/
+.airflow/

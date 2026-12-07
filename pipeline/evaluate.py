@@ -228,6 +228,11 @@ def run_from_saved(args) -> int:
     cases = load_cases(cases_path, meta["case_ids"])
     metrics, failed = evaluate_records(cases, read_results(run_dir / "results.jsonl"))
     print(render_summary_md(f"{args.from_saved} (пересчёт из сохранённых результатов)", metrics, failed))
+    if args.write_to:  # pipeline mode: recomputed metrics go to their own folder, eval_runs/ stays untouched
+        out = Path(args.write_to)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "summary.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+        (out / "summary.md").write_text(render_summary_md(f"{args.from_saved} (pipeline)", metrics, failed), encoding="utf-8")
     saved = run_dir / "summary.json"
     if saved.exists():
         same = json.loads(saved.read_text(encoding="utf-8")) == json.loads(json.dumps(metrics))
@@ -247,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run-id", help="продолжить прерванный прогон в этой папке")
     p.add_argument("--experiment", default="shop-agent", help="MLflow experiment (для отладки: shop-agent-debug)")
     p.add_argument("--out-dir", default=str(RUNS_DIR))
+    p.add_argument("--write-to", metavar="DIR", help="только с --from-saved: куда записать пересчитанные метрики")
     args = p.parse_args(argv)
     return run_live(args) if args.live else run_from_saved(args)
 

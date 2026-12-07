@@ -46,6 +46,26 @@ def find_version(client: mlflow.MlflowClient, eval_run_id: str) -> int | None:
     return None
 
 
+def _open_eval_run(client: mlflow.MlflowClient, meta: dict, eval_run_id: str, summary: dict):
+    """Context manager: the eval's own MLflow run if this tracking store has it, else a new run.
+
+    mlflow.db is not in git, so on a clean clone (CI, Airflow container) the run recorded in
+    meta.json does not exist; the version is then logged into a fresh run in `shop-agent`
+    with the saved metrics, so the version -> run -> metrics link still holds.
+    """
+    try:
+        client.get_run(meta["mlflow_run_id"])
+        return mlflow.start_run(run_id=meta["mlflow_run_id"])
+    except mlflow.exceptions.MlflowException:
+        mlflow.set_experiment("shop-agent")
+        run = mlflow.start_run(run_name=eval_run_id)
+        mlflow.set_tags({"eval_run_id": eval_run_id, "git_commit": meta["git_commit"], "eval_version": meta["eval_version"],
+                         "prompt_version": meta["prompt_version"], "model_id": meta["model_id"],
+                         "agent_version": f"agent-{meta.get('agent_version', 'v1')}", "approach": meta.get("approach", "loop")})
+        mlflow.log_metrics({k: v for k, v in summary.items() if isinstance(v, (int, float))})
+        return run
+
+
 def register_version(client: mlflow.MlflowClient, eval_run_id: str, runs_dir: Path = RUNS_DIR) -> int:
     """Log the wrapper into the eval's MLflow run, register it, tag the version. Returns the version number."""
     existing = find_version(client, eval_run_id)
@@ -55,7 +75,7 @@ def register_version(client: mlflow.MlflowClient, eval_run_id: str, runs_dir: Pa
     agent_version = meta.get("agent_version", "v1")  # runs before stage 3 have no such field: they are v1
     config = write_config(runs_dir / eval_run_id / "agent_config.json", agent_version, meta["prompt_version"])
     try:
-        with mlflow.start_run(run_id=meta["mlflow_run_id"]):
+        with _open_eval_run(client, meta, eval_run_id, summary):
             # No input_example: it would call predict() and therefore the model at logging time.
             info = mlflow.pyfunc.log_model(
                 name="agent", python_model=ShopAgentModel(), artifacts={"config": str(config)},
