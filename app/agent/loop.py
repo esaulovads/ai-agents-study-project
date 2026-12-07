@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from app.agent import tracing
 from app.agent.models import ProviderError
-from app.agent.tools import TOOLS, execute_tool
+from app.agent.versions import AgentVersion, get_version
 from app.config import Settings, get_settings
 from app.prompts import load_prompt
 
@@ -52,7 +52,7 @@ class AgentResult:
     error: str = ""  # provider error text (safe: no key)
 
 
-def _run_tool_call(call, db_path: str, today: str) -> Step:
+def _run_tool_call(call, version: AgentVersion, db_path: str, today: str, history: list[dict]) -> Step:
     """Parse arguments and execute one tool call; every failure becomes an error result."""
     start = time.perf_counter()
     try:
@@ -62,7 +62,7 @@ def _run_tool_call(call, db_path: str, today: str) -> Step:
     except ValueError:
         return Step(call.name, call.arguments, {"error": "Аргументы инструмента — не корректный JSON-объект"},
                     time.perf_counter() - start)
-    result = execute_tool(call.name, args, db_path, today)
+    result = version.execute(call.name, args, db_path, today, history)  # v2 tools read the conversation
     return Step(call.name, args, result, time.perf_counter() - start)
 
 
@@ -77,9 +77,10 @@ def _tool_call_message(call) -> dict:
 def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | None = None) -> AgentResult:
     """Run the agent on a conversation (list of user/assistant messages)."""
     s = settings or get_settings()
-    system = {"role": "system", "content": load_prompt(s.prompt_version, s.shop_today)}
+    version = get_version(s.agent_version)
+    system = {"role": "system", "content": load_prompt(version.prompt, s.shop_today)}
     history = [system] + [m for m in messages if m["role"] != "system"]
-    result = AgentResult(status="ok", answer="", prompt_version=s.prompt_version, model_id=adapter.model_id)
+    result = AgentResult(status="ok", answer="", prompt_version=version.prompt, model_id=adapter.model_id)
     start = time.perf_counter()
 
     # One "step" = one model call; AGENT_MAX_STEPS protects against endless tool loops.
@@ -87,7 +88,7 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
         response, error = None, None
         with tracing.span("model_call", "LLM", {"n_messages": len(history)}) as sp:
             try:
-                response = adapter.complete(history, TOOLS)
+                response = adapter.complete(history, version.tools)
                 sp.set_outputs({"tokens": response.total_tokens, "latency_s": round(response.latency_s, 2),
                                 "retries": response.retries, "tool_calls": [c.name for c in response.tool_calls]})
             except ProviderError as e:
@@ -117,7 +118,7 @@ def run_agent(messages: list[dict], adapter, db_path: str, settings: Settings | 
         })
         for call in response.tool_calls:
             with tracing.span(call.name, "TOOL", {"arguments": call.arguments}) as sp:
-                step = _run_tool_call(call, db_path, s.shop_today)
+                step = _run_tool_call(call, version, db_path, s.shop_today, history)
                 sp.set_outputs(step.result)
             result.steps.append(step)
             history.append({"role": "tool", "tool_call_id": call.id,

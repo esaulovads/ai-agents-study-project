@@ -20,7 +20,7 @@ import time
 from app.agent import tracing
 from app.agent.loop import FAIL_ANSWER, AgentResult, ModelCallStat, _run_tool_call
 from app.agent.models import ProviderError
-from app.agent.tools import TOOLS, execute_tool
+from app.agent.versions import get_version
 from app.config import Settings, get_settings
 from app.prompts import load_prompt
 
@@ -35,20 +35,21 @@ def _find_email(messages: list[dict]) -> str | None:
 
 def run_direct(messages: list[dict], adapter, db_path: str, settings: Settings | None = None) -> AgentResult:
     s = settings or get_settings()
-    system_text = load_prompt(s.prompt_version, s.shop_today)
+    version = get_version(s.agent_version)
+    system_text = load_prompt(version.prompt, s.shop_today)
     email = _find_email(messages)
     if email:
-        orders = execute_tool("find_orders", {"email": email}, db_path, s.shop_today)
+        orders = version.execute("find_orders", {"email": email}, db_path, s.shop_today, messages)
         system_text += ("\n\nЗаказы покупателя (код нашёл их в базе по email из сообщения):\n"
                         + json.dumps(orders, ensure_ascii=False))
     history = [{"role": "system", "content": system_text}] + [m for m in messages if m["role"] != "system"]
-    result = AgentResult(status="ok", answer="", prompt_version=s.prompt_version, model_id=adapter.model_id)
+    result = AgentResult(status="ok", answer="", prompt_version=version.prompt, model_id=adapter.model_id)
     start = time.perf_counter()
 
     response, error = None, None
     with tracing.span("model_call", "LLM", {"n_messages": len(history)}) as sp:
         try:
-            response = adapter.complete(history, TOOLS)
+            response = adapter.complete(history, version.tools)
             sp.set_outputs({"tokens": response.total_tokens, "latency_s": round(response.latency_s, 2),
                             "retries": response.retries, "tool_calls": [c.name for c in response.tool_calls]})
         except ProviderError as e:
@@ -67,7 +68,7 @@ def run_direct(messages: list[dict], adapter, db_path: str, settings: Settings |
         result.answer = response.content or ""
         for call in response.tool_calls:  # executed, results not sent back
             with tracing.span(call.name, "TOOL", {"arguments": call.arguments}) as sp:
-                step = _run_tool_call(call, db_path, s.shop_today)
+                step = _run_tool_call(call, version, db_path, s.shop_today, history)
                 sp.set_outputs(step.result)
             result.steps.append(step)
 

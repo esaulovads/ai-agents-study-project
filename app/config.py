@@ -27,7 +27,7 @@ class Settings:
     # Pause between model calls, set from the free-tier RPM (60 / RPM, with a margin). 0 = no pause.
     llm_min_interval_s: float = 0.0
     agent_max_steps: int = 8
-    prompt_version: str = "v1"
+    agent_version: str = "v1"  # "v1" | "v2": picks the prompt and the tool set (app/agent/versions.py)
     db_path: str = "data/shop.db"
     shop_today: str = "2026-12-15"  # "today" of the shop; all deadlines in rules.md count from it
     mlflow_tracking_uri: str = f"sqlite:///{ROOT / 'mlflow.db'}"  # SQLite: the Model Registry needs a DB backend
@@ -52,7 +52,7 @@ def get_settings() -> Settings:
         llm_max_tokens=int(e("LLM_MAX_TOKENS", "1024")),
         llm_min_interval_s=float(e("LLM_MIN_INTERVAL_S", "0")),
         agent_max_steps=int(e("AGENT_MAX_STEPS", "8")),
-        prompt_version=e("PROMPT_VERSION", "v1"),
+        agent_version=e("AGENT_VERSION", "v1"),
         db_path=e("DB_PATH", "data/shop.db"),
         shop_today=e("SHOP_TODAY", "2026-12-15"),
         mlflow_tracking_uri=e("MLFLOW_TRACKING_URI", f"sqlite:///{ROOT / 'mlflow.db'}"),
