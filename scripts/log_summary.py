@@ -79,7 +79,8 @@ def _table(counter: Counter) -> list[str]:
 def render(records: list[dict], policy: dict) -> str:
     lines = ["# Сводка по логам сервиса", "",
              f"Источник: `logs/requests.jsonl`, строк: {len(records)}. Пороги: `pipeline/rollback_policy.yaml` (зафиксированы до трафика).",
-             "В логах только технические поля: текстов сообщений и ответов, email и номеров заказов нет.", ""]
+             "В логах только технические поля: текстов сообщений и ответов, email и номеров заказов нет.",
+             "Строки `/health` — это healthcheck Docker (раз в 15 с), они в пороги не входят.", ""]
     groups: dict[str, list[dict]] = {}
     for r in records:
         groups.setdefault("mock (синтетический трафик)" if r.get("model_id") == "mock" else f"real: {r.get('model_id')}", []).append(r)
