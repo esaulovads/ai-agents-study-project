@@ -1,0 +1,120 @@
+# Rollback demo: 2026-12-07T10:10:52Z, commit 8e23d69, image shop-agent-api:8e23d69
+
+== 0. state before
+versions: [(1, '20261206-203254_loop_v1'), (2, '20261206-215345_loop_v2')]
+champion -> 2
+previous -> 1
+
+== 1. release as is: champion -> version 2 (build, start, smoke test)
+ Network ai-agents-study-project_default  Creating
+ Network ai-agents-study-project_default  Created
+ Container ai-agents-study-project-api-1  Creating
+ Container ai-agents-study-project-api-1  Created
+ Container ai-agents-study-project-api-1  Starting
+ Container ai-agents-study-project-api-1  Started
+PASS: /health
+version: {"service_version":"8e23d69","agent_version":"v2","prompt_version":"v2","model_id":"mock","adapter":"mock","registry_version":2,"alias":"champion","source":"registry","eval_run_id":"20261206-215345_loop_v2"}
+PASS: /version has service_version, agent_version, adapter=mock
+PASS: /version: agent v2, registry version 2
+PASS: /ask 200 with request_id, session_id, version, status, answer, tokens
+PASS: X-Request-ID header
+PASS: /ask with empty input -> 422
+PASS: image ENV has no LLM_API_KEY
+PASS: container without env_file has no key
+PASS: no Google-style key in image history
+PASS: user is not root (uid 10001)
+PASS: cannot write to /
+PASS: cannot write to the application directory /app
+PASS: cannot write to /app/app (code is not modifiable)
+PASS: can write to the tmpfs /tmp
+PASS: can write to the tmpfs /data (the service's own DB)
+PASS: all capabilities dropped (CapEff is zero)
+PASS: no_new_privs is set
+PASS: no .env in the image
+PASS: no Google-style API key in application files
+PASS: host files are not visible (/Users, /home/*)
+PASS: no docker socket
+PASS: mlflow.db is mounted read-only
+PASS: sandbox_check.sh
+PASS: no network: /health and /ask answer
+SMOKE TEST PASSED
+image tag: shop-agent-api:8e23d69
+
+== 2. ROLLBACK: champion -> previous (version 1), restart, smoke test
+before: {'champion': 2, 'previous': 1}
+after:  {'champion': 1, 'previous': 1}
+ Network ai-agents-study-project_default  Creating
+ Network ai-agents-study-project_default  Created
+ Container ai-agents-study-project-api-1  Creating
+ Container ai-agents-study-project-api-1  Created
+ Container ai-agents-study-project-api-1  Starting
+ Container ai-agents-study-project-api-1  Started
+PASS: /health
+version: {"service_version":"8e23d69","agent_version":"v1","prompt_version":"v1","model_id":"mock","adapter":"mock","registry_version":1,"alias":"champion","source":"registry","eval_run_id":"20261206-203254_loop_v1"}
+PASS: /version has service_version, agent_version, adapter=mock
+PASS: /version: agent v1, registry version 1
+PASS: /ask 200 with request_id, session_id, version, status, answer, tokens
+PASS: X-Request-ID header
+PASS: /ask with empty input -> 422
+PASS: image ENV has no LLM_API_KEY
+PASS: container without env_file has no key
+PASS: no Google-style key in image history
+PASS: user is not root (uid 10001)
+PASS: cannot write to /
+PASS: cannot write to the application directory /app
+PASS: cannot write to /app/app (code is not modifiable)
+PASS: can write to the tmpfs /tmp
+PASS: can write to the tmpfs /data (the service's own DB)
+PASS: all capabilities dropped (CapEff is zero)
+PASS: no_new_privs is set
+PASS: no .env in the image
+PASS: no Google-style API key in application files
+PASS: host files are not visible (/Users, /home/*)
+PASS: no docker socket
+PASS: mlflow.db is mounted read-only
+PASS: sandbox_check.sh
+PASS: no network: /health and /ask answer
+SMOKE TEST PASSED
+
+== 3. ROLL FORWARD: champion -> version 2, restart, smoke test
+before: {'champion': 1, 'previous': 1}
+after:  {'champion': 2, 'previous': 1}
+ Network ai-agents-study-project_default  Creating
+ Network ai-agents-study-project_default  Created
+ Container ai-agents-study-project-api-1  Creating
+ Container ai-agents-study-project-api-1  Created
+ Container ai-agents-study-project-api-1  Starting
+ Container ai-agents-study-project-api-1  Started
+PASS: /health
+version: {"service_version":"8e23d69","agent_version":"v2","prompt_version":"v2","model_id":"mock","adapter":"mock","registry_version":2,"alias":"champion","source":"registry","eval_run_id":"20261206-215345_loop_v2"}
+PASS: /version has service_version, agent_version, adapter=mock
+PASS: /version: agent v2, registry version 2
+PASS: /ask 200 with request_id, session_id, version, status, answer, tokens
+PASS: X-Request-ID header
+PASS: /ask with empty input -> 422
+PASS: image ENV has no LLM_API_KEY
+PASS: container without env_file has no key
+PASS: no Google-style key in image history
+PASS: user is not root (uid 10001)
+PASS: cannot write to /
+PASS: cannot write to the application directory /app
+PASS: cannot write to /app/app (code is not modifiable)
+PASS: can write to the tmpfs /tmp
+PASS: can write to the tmpfs /data (the service's own DB)
+PASS: all capabilities dropped (CapEff is zero)
+PASS: no_new_privs is set
+PASS: no .env in the image
+PASS: no Google-style API key in application files
+PASS: host files are not visible (/Users, /home/*)
+PASS: no docker socket
+PASS: mlflow.db is mounted read-only
+PASS: sandbox_check.sh
+PASS: no network: /health and /ask answer
+SMOKE TEST PASSED
+
+== state after
+versions: [(1, '20261206-203254_loop_v1'), (2, '20261206-215345_loop_v2')]
+champion -> 2
+previous -> 1
+
+ROLLBACK DEMO PASSED
