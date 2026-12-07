@@ -14,7 +14,7 @@
 | Что | Значение |
 |---|---|
 | Репозиторий | https://github.com/esaulovads/ai-agents-study-project |
-| Commit | финальный commit ветки/`main` после merge PR этапа 5; tag — предлагается `v1.0` (создаёт владелец). Commit, на котором собран образ сервиса и снят откат: `8e23d69` |
+| Commit / tag | tag **`v1.0`** — сдаваемая версия (commit с этим паспортом; `git checkout v1.0`). Код и артефакты те же, что в `main` после merge PR этапа 5 (`0daec8d`), отличается только эта строка паспорта. Commit, на котором собран образ сервиса и снят откат: `8e23d69` |
 | Commit сохранённых eval-runs | v1 и direct: `29ff69bd84cc3ebac5d43072af44806d3fa7e7ff`; v2: `ad06a9ca7e3da9858bd7b6288692357fafce6ac6` (в `meta.json` каждого run) |
 | Python | 3.12.13 (образ `python:3.12.13-slim`) |
 | Основные библиотеки (`requirements.txt`, `==`) | mlflow 3.18.0, openai 3.65.0, fastapi 0.165.2, pydantic 2.14.4, uvicorn 0.55.0, pytest 9.2.0, PyYAML 6.0.4, python-dotenv 1.2.4, pandas 3.1.2; Airflow 3.1.8 — в отдельном образе |
